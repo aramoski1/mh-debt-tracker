@@ -22,7 +22,7 @@ function readable(error: { message: string; code?: string }) {
     return "That email and password did not match. If this account was created from an email link, choose Set a password.";
   }
   if (/already registered|already been registered|user already exists/i.test(message)) {
-    return "That email already has an account. Sign in with the password, or set one.";
+    return "That email already has an account. Sign in with its password. No email was sent.";
   }
   if (/password/i.test(message) && /at least|characters|short|weak|should be/i.test(message)) {
     return "Use a password of at least 8 characters.";
@@ -86,17 +86,40 @@ function LoginForm() {
         password,
         options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
       });
-      if (error) setErr(readable(error));
-      else if (data.session) {
+      if (error) {
+        if (/already registered|already been registered|user already exists/i.test(error.message)) {
+          await signInExisting(supabase, email, password);
+        } else setErr(readable(error));
+        return;
+      }
+      if (data.session) {
         router.push("/");
         router.refresh();
-      } else setNotice("confirm");
+        return;
+      }
+      // Supabase hides an existing account behind an empty identity list and sends no mail.
+      if ((data.user?.identities?.length ?? 0) === 0) {
+        await signInExisting(supabase, email, password);
+        return;
+      }
+      setNotice("confirm");
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Could not reach the account service.";
       setErr(readable({ message }));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function signInExisting(supabase: ReturnType<typeof supabaseBrowser>, accountEmail: string, accountPassword: string) {
+    const { error } = await supabase.auth.signInWithPassword({ email: accountEmail, password: accountPassword });
+    if (!error) {
+      router.push("/");
+      router.refresh();
+      return;
+    }
+    setMode("signin");
+    setErr("That email already has an account. Sign in with its password. No email was sent.");
   }
 
   async function sendPasswordLink() {
@@ -160,8 +183,8 @@ function LoginForm() {
           {err && <p className="text-sm text-negative">{err}</p>}
           <p className="text-xs text-muted">
             {mode === "signin"
-              ? "Use the password on this account. Set a password if the account was created from an email link."
-              : "Sends a confirmation link and creates the account the first time this email is used. After that, sign in with the password."}
+              ? "Use the password on this account. Set a password only if you have forgotten it."
+              : "Saves this password on a new account. If the email already has an account, this signs in with the password and does not send an email."}
           </p>
         </form>
       )}

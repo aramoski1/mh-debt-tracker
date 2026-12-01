@@ -298,7 +298,7 @@ Run **Tasks: Run Task > App: dev server** (or `cd web && npm run dev`) and open 
 
 For real use:
 
-1. In Supabase **Authentication > Providers**, keep Email on and leave new sign-ups allowed. **Sign in** uses the email and password. **Create account** stores a password and emails one confirmation link. **Set a password** emails a link for an account that was created from an email link and has no password yet.
+1. In Supabase **Authentication > Providers**, keep Email on and leave new sign-ups allowed. **Sign in** uses the email and password. An existing account does not send an email. **Create account** saves a password, and if the email already has an account it signs in with that password. **Set a password** emails a link only when the password was forgotten.
 2. Under **Authentication > URL Configuration**, add your Vercel URL and `https://<your-domain>/auth/callback`. The confirmation link and the set-password link both return there. The set-password link then opens `/login/password`.
 3. Import the repo in Vercel, set the root directory to `web`, and add the environment variables from `web/.env.example`.
 

@@ -2,6 +2,8 @@
 
 Newest first. Each cycle report lists: shipped, cut (and why), blocked (and on what), coverage before vs after, open defects by severity, and next.
 
+2026-12-01 — An email that already has an account signs in with its password. Create account does not send another email for that address. Set a password is only for a forgotten password.
+
 2026-12-01 — Sign-in is the work email and a password. Create account stores that password and emails one confirmation link. An account created from the old email link has no password until Set a password is used. The link finishes at `/auth/callback`, which stores the session on the redirect instead of dropping it and showing the email form again.
 
 2026-11-16 — Cycle. Shipped the audit labels on pull request #10. A passed date on the park is labeled Passed. A call line that is only a hold phrase says the loan fact, and a park with no loan says no loan is on file. A distress row and a sale row name the park. A community-bank note says County record, not a CMBS filing. An unmapped filing says Source not labeled. Cut: nothing was removed. This week and /freshness remain the next cuts. Blocked: nothing. Coverage was not remeasured. Scoreboard: the demo check went from 11 tests to 14. Open defects went from 0 / 0 / 5 to 0 / 0 / 7. The two new minors are help text that does not match the screens, and onboarding step 1 pointing at a paste box Portfolio does not have. Golden parks stay 12. Shipped 4, cut 0. Next: remove This week and /freshness. Retro: the filing line was printing the raw source code, so an unknown code had to say Source not labeled. The park tile had to use the same Passed rule as the dossier.
