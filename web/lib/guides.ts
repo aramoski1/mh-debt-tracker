@@ -9,10 +9,12 @@ export const GUIDES: Guide[] = [
   { route: "/week", title: "This week", purpose: "A call list and how many you have logged.", steps: ["The target is the number of calls, not a dollar quota."] },
   { route: "/owners", title: "Owners", purpose: "One row per owner record. The same recorded name is not one confirmed owner.", steps: ["Open the dossier for the debt and the next maturity on that record. Next maturity is only a month still ahead. A passed date stays under Passed, and the line names Reported, From document, or Estimated.", "Same recorded name lists the other parks and says they are not a confirmed owner. Their debt is not added.", "A blank balance stays blank. A stored zero is $0.", "Look up an LLC on the Arizona Corporation Commission site yourself. Paste what you find."] },
   { route: "/how-it-works", title: "Honest limits", purpose: "What this desk will not pretend to know.", steps: ["Most county-loan maturities are estimated.", "Rent is blank until someone enters it.", "About a third of parks have an owner name. About 13 percent have any loan."] },
+  { route: "/login", title: "Sign in", purpose: "Email and password for an account that already exists.", steps: ["Sign in with the work email and password.", "Create account sends one confirmation link and stores the password.", "Set a password emails a link when the account was created from an email link and has no password yet."] },
 ];
 
 export function guideFor(path: string) {
   if (path.startsWith("/parks/")) return GUIDES.find((g) => g.route === "/parks") ?? GUIDES[0];
   if (path.startsWith("/owners/")) return GUIDES.find((g) => g.route === "/owners") ?? GUIDES[0];
+  if (path.startsWith("/login")) return GUIDES.find((g) => g.route === "/login") ?? GUIDES[0];
   return GUIDES.find((g) => g.route === path) ?? GUIDES[GUIDES.length - 1];
 }

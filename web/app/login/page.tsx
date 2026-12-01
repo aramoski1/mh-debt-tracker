@@ -1,42 +1,118 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { AccountCard } from "./card";
 
 type Mode = "signin" | "create";
+type Notice = "confirm" | "password" | null;
+
+const field = "h-9 w-full rounded-sm border border-line bg-panel px-2 text-sm";
 
 function readable(error: { message: string; code?: string }) {
   const message = error.message || "";
   if (/fetch failed|failed to fetch|network/i.test(message)) {
     return "The account service could not be reached. The Supabase address for this desk does not resolve, so no email can be sent until that project is restored.";
   }
-  if (error.code === "otp_disabled" || /signups not allowed|user not found|not found/i.test(message)) {
-    return "No account uses that email yet. Use Create account first.";
+  if (error.code === "email_not_confirmed" || /email not confirmed/i.test(message)) {
+    return "Open the confirmation link in that email, then sign in with your password.";
   }
+  if (error.code === "invalid_credentials" || /invalid login credentials/i.test(message)) {
+    return "That email and password did not match. If this account was created from an email link, choose Set a password.";
+  }
+  if (/already registered|already been registered|user already exists/i.test(message)) {
+    return "That email already has an account. Sign in with the password, or set one.";
+  }
+  if (/password/i.test(message) && /at least|characters|short|weak|should be/i.test(message)) {
+    return "Use a password of at least 8 characters.";
+  }
+  if (/pkce|code verifier/i.test(message)) {
+    return "That link could not be finished in this browser. Request a new one and open it here.";
+  }
+  if (/invalid or has expired|otp_expired/i.test(message)) return "That link has expired. Request a new one.";
   return message;
 }
 
-export default function Login() {
+function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    const linkError = searchParams.get("error_description") || searchParams.get("error");
+    if (linkError) setErr(readable({ message: linkError }));
+  }, [searchParams]);
+
+  function switchMode(next: Mode) {
+    setMode(next);
+    setErr(null);
+    setNotice(null);
+    setConfirm("");
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr(null);
+    setNotice(null);
+    if (password.length < 8) {
+      setErr("Use a password of at least 8 characters.");
+      return;
+    }
+    if (mode === "create" && password !== confirm) {
+      setErr("Those passwords do not match.");
+      return;
+    }
     setBusy(true);
     try {
-      const { error } = await supabaseBrowser().auth.signInWithOtp({
+      const supabase = supabaseBrowser();
+      if (mode === "signin") {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) setErr(readable(error));
+        else {
+          router.push("/");
+          router.refresh();
+        }
+        return;
+      }
+      const { data, error } = await supabase.auth.signUp({
         email,
-        options: {
-          shouldCreateUser: mode === "create",
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
+        password,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
       });
       if (error) setErr(readable(error));
-      else setSent(true);
+      else if (data.session) {
+        router.push("/");
+        router.refresh();
+      } else setNotice("confirm");
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Could not reach the account service.";
+      setErr(readable({ message }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendPasswordLink() {
+    setErr(null);
+    setNotice(null);
+    if (!email.trim()) {
+      setErr("Enter the work email, then set a password.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabaseBrowser().auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/callback?next=/login/password`,
+      });
+      if (error) setErr(readable(error));
+      else setNotice("password");
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Could not reach the account service.";
       setErr(readable({ message }));
@@ -46,46 +122,57 @@ export default function Login() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-paper px-4">
-      <div className="w-full max-w-sm rounded-md border border-line bg-panel">
-        <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-          <span className="grid h-8 w-8 place-items-center rounded-sm bg-inverse text-xs font-medium text-on-inverse">CC</span>
-          <div>
-            <p className="text-xs text-muted">Cooper Cardinal</p>
-            <h1 className="text-base font-medium">Debt desk</h1>
+    <AccountCard>
+      {notice === "confirm" ? (
+        <p className="text-sm">Check {email} for a confirmation link. Open it, then sign in here with your password.</p>
+      ) : notice === "password" ? (
+        <p className="text-sm">Check {email} for a link to set your password. Then sign in with that password.</p>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          <div className="grid grid-cols-2 border-b border-line" role="tablist">
+            <button type="button" role="tab" aria-selected={mode === "signin"} onClick={() => switchMode("signin")}
+                    className={`h-9 text-sm ${mode === "signin" ? "border-b-2 border-accent font-medium text-fg" : "text-muted"}`}>
+              Sign in
+            </button>
+            <button type="button" role="tab" aria-selected={mode === "create"} onClick={() => switchMode("create")}
+                    className={`h-9 text-sm ${mode === "create" ? "border-b-2 border-accent font-medium text-fg" : "text-muted"}`}>
+              Create account
+            </button>
           </div>
-        </div>
-        <div className="p-5">
-          {sent ? (
-            <p className="text-sm">Check {email} for a {mode === "signin" ? "sign-in" : "confirmation"} link.</p>
-          ) : (
-            <form onSubmit={submit} className="space-y-3">
-              <div className="grid grid-cols-2 border-b border-line" role="tablist">
-                <button type="button" role="tab" aria-selected={mode === "signin"} onClick={() => { setMode("signin"); setErr(null); }}
-                        className={`h-9 text-sm ${mode === "signin" ? "border-b-2 border-accent font-medium text-fg" : "text-muted"}`}>
-                  Sign in
-                </button>
-                <button type="button" role="tab" aria-selected={mode === "create"} onClick={() => { setMode("create"); setErr(null); }}
-                        className={`h-9 text-sm ${mode === "create" ? "border-b-2 border-accent font-medium text-fg" : "text-muted"}`}>
-                  Create account
-                </button>
-              </div>
-              <label className="block text-xs text-muted" htmlFor="email">Work email</label>
-              <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                     className="h-9 w-full rounded-sm border border-line bg-panel px-2 text-sm" />
-              <button disabled={busy} className="h-9 w-full rounded-sm bg-accent text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-60">
-                {busy ? "Sending" : mode === "signin" ? "Email me a sign-in link" : "Create account"}
-              </button>
-              {err && <p className="text-sm text-negative">{err}</p>}
-              <p className="text-xs text-muted">
-                {mode === "signin"
-                  ? "For an email that already has an account. This does not create one."
-                  : "Sends a link and creates the account the first time this email is used."}
-              </p>
-            </form>
+          <label className="block text-xs text-muted" htmlFor="email">Work email</label>
+          <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
+          <label className="block text-xs text-muted" htmlFor="password">Password</label>
+          <input id="password" type="password" required autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} className={field} />
+          {mode === "create" && (
+            <>
+              <label className="block text-xs text-muted" htmlFor="confirm">Confirm password</label>
+              <input id="confirm" type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={field} />
+            </>
           )}
-        </div>
-      </div>
-    </div>
+          <button disabled={busy} className="h-9 w-full rounded-sm bg-accent text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-60">
+            {busy ? "Working" : mode === "signin" ? "Sign in" : "Create account"}
+          </button>
+          {mode === "signin" && (
+            <button type="button" disabled={busy} onClick={sendPasswordLink} className="h-9 w-full text-sm text-muted hover:text-fg disabled:opacity-60">
+              Set a password
+            </button>
+          )}
+          {err && <p className="text-sm text-negative">{err}</p>}
+          <p className="text-xs text-muted">
+            {mode === "signin"
+              ? "Use the password on this account. Set a password if the account was created from an email link."
+              : "Sends a confirmation link and creates the account the first time this email is used. After that, sign in with the password."}
+          </p>
+        </form>
+      )}
+    </AccountCard>
+  );
+}
+
+export default function Login() {
+  return (
+    <Suspense fallback={<AccountCard><p className="text-sm text-muted">Loading</p></AccountCard>}>
+      <LoginForm />
+    </Suspense>
   );
 }

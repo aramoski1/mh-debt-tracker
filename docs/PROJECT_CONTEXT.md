@@ -127,7 +127,7 @@ Paste this at the start of a new chat. It covers the client, the product, the co
 | `/how-it-works` | What the desk can and cannot show. |
 | `/admin`, `/admin/audit`, `/admin/issues`, `/freshness` | Admin, the park audit, failed source runs, and the source freshness log. |
 | `/styleguide` | Internal component demo page. Available while `next dev` is running. |
-| `/login` | **Sign in** sends a link only when the email already has an account. **Create account** sends the link that creates one. |
+| `/login` | **Sign in** is the work email and password. **Create account** stores a password and emails one confirmation link. **Set a password** emails a link when the account was created from an email link and has no password yet. `/login/password` is where that link sets it. |
 
 - **Shell:** a left nav, Ask, a help button, and a ⌘K command palette that turns a sentence into prospect filters.
 - **API routes:** alerts, buy-box, deals, notes, operating, portfolio, underwriting, copilot, calendar, rents, fields, documents, contacts, watches, settings, views, issues.
