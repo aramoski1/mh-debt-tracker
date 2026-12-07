@@ -2,6 +2,14 @@
 
 Newest first. Each cycle report lists: shipped, cut (and why), blocked (and on what), coverage before vs after, open defects by severity, and next.
 
+2026-12-07 — Cycle. Shipped the removal of This week on pull request #11. The `/week` page, the nav item, and the call-target guide are gone. A bookmark is a missing page. Today, Follow-ups, Pipeline, and the Prospects kicker stay. Cut: the This week page, because it repeated Today and counted a date that has already passed as a call target. `/freshness` remains. Blocked: nothing. Coverage was not remeasured. Scoreboard: the demo check went from 14 tests to 15. Open defects stay 0 / 0 / 7. Golden parks stay 12. Shipped 1, cut 1. Next: remove `/freshness`. Retro: the command palette does not open from Control+K in the browser check, so the test opens it from the search button. The help page had to be in the test, or putting the guide back would still pass.
+
+2026-12-07 — This week, desk test: ship. The rail, the palette, `/week`, and Help no longer offer the call-target page. Today still lists Golden Sun at 45.5. Prospects keeps the gold This week kicker. Pipeline still has Paradise RV Resort in Contacted.
+
+2026-12-07 — This week review: approve. The page, the nav item, and the call-target guide are gone. One minor: the new test did not open Help, so restoring only the guide would still pass. That check is added on `/how-it-works`. No dollar, rate, or score changed.
+
+2026-12-01 — This week, scope. The acquisitions-lead confirmed the cut. Remove `/week`, the nav item This week, and the help line that says the target is the number of calls. A bookmark to `/week` needs no replacement page. Today, Follow-ups, and Pipeline stay. The gold kicker This week above Calls worth making on Prospects stays until item 31. `/freshness` stays item 30. Scores, call lines, and which parks Today lists do not change.
+
 2026-12-01 — An email that already has an account signs in with its password. Create account does not send another email for that address. Set a password is only for a forgotten password.
 
 2026-12-01 — Sign-in is the work email and a password. Create account stores that password and emails one confirmation link. An account created from the old email link has no password until Set a password is used. The link finishes at `/auth/callback`, which stores the session on the redirect instead of dropping it and showing the email form again.

@@ -113,7 +113,7 @@ Paste this at the start of a new chat. It covers the client, the product, the co
 | --- | --- |
 | `/` | **Prospects.** Four counts, a "calls worth making" list with a one-sentence call line (`lib/brief.ts`), a virtualized table with filters, and a map. Keyboard navigation with j/k. |
 | `/desk` | **Today.** Ranked work for the morning: distress, upcoming maturities, follow-ups, and buy-box fits. Blocks can be hidden or reordered. |
-| `/follow-ups`, `/week` | Follow-ups due, and the week's deadlines. |
+| `/follow-ups` | Follow-ups due. There is no weekly call-target page. |
 | `/parks/[id]` | **Park page.** Score and why, fit, cadence, maturity (Next maturity only while the month is still ahead; a passed date is labeled Passed; no loan says No loan found), loan history, documents, buyer email drafts (they open the user's mail client and do not send), the operating figures form, the underwriting desk, a watch flag, and print. |
 | `/pipeline` | Saved deals only. A park with no stage stays off the board, and the park page says "Not in the pipeline." Stages, once saved: Target, Contacted, In conversation, Underwriting, LOI, Due diligence, Closed, Dead. Plus the buy-box form. |
 | `/loi/[id]` | A printable offer from the saved underwriting. Estimates stay labeled as estimates. |
