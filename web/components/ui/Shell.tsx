@@ -12,7 +12,6 @@ const NAV = [
   { href: "/desk", label: "Today" },
   { href: "/", label: "Prospects" },
   { href: "/follow-ups", label: "Follow-ups" },
-  { href: "/week", label: "This week" },
   { href: "/pipeline", label: "Pipeline" },
   { href: "/rates", label: "Rate desk" },
   { href: "/markets", label: "Markets" },

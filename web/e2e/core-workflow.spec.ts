@@ -314,3 +314,35 @@ test("a park with no saved stage is not in the pipeline", async ({ page }) => {
   await expect(page.locator("li.cursor-grab").getByRole("link", { name: "Golden Sun Mobile Home Park", exact: true })).toHaveCount(1);
   await expect(page.locator("li.cursor-grab").getByRole("link", { name: "Paradise RV Resort", exact: true })).toHaveCount(1);
 });
+
+test("this week is not a call-target page", async ({ page }) => {
+  await page.goto("/desk");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link", { name: "Today", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Follow-ups", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Pipeline", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "This week", exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /Search parks, or jump to a page/ }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByLabel("Search or jump").fill("week");
+  await expect(palette.getByRole("link", { name: "This week", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const missing = await page.goto("/week");
+  expect(missing?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "This week", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Work", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("call targets have a logged touch")).toHaveCount(0);
+  await expect(page.getByText("The target is the list, not a dollar quota.")).toHaveCount(0);
+  await expect(page.getByText("No untouched pressure in the book.")).toHaveCount(0);
+
+  await page.goto("/how-it-works");
+  await expect(page.getByRole("heading", { name: "This week", exact: true })).toHaveCount(0);
+  await expect(page.getByText("A call list and how many you have logged.")).toHaveCount(0);
+  await expect(page.getByText("The target is the number of calls, not a dollar quota.")).toHaveCount(0);
+
+  await page.goto("/");
+  await expect(page.getByText("This week", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Calls worth making", exact: true })).toBeVisible();
+});

@@ -273,6 +273,8 @@ Source: first feature audit, demo clock pinned to 2026-11-12.
 Source: second feature audit, demo at http://127.0.0.1:3010, clock pinned to 2026-11-12.
 
 - Today is the morning list. This week is the same list with loans whose dates have already passed counted as call targets. I would remove This week.
+- Item 29, scoped 1 Dec 2026. Remove the `/week` page, the nav link labeled This week, and the guide that says the target is the number of calls. The gold kicker "This week" above "Calls worth making" on Prospects stays. Today has its own "Calls worth making" block and does not use that kicker. Dropping those lists is item 31. `/freshness` is item 30.
+- Confirmed on the demo at http://127.0.0.1:3010, clock 2026-11-12, 7 Dec 2026. The rail has Today, Follow-ups, and Pipeline, and no item labeled This week. A search for week does not offer a This week page. `/week` is a missing page. Help has no This week heading and does not say the target is the number of calls. Prospects still has the gold This week kicker above Calls worth making. Today still lists Golden Sun with the reported May 2028 line, score 45.5. Paradise RV Resort stays the Contacted card. Source: item 29 test.
 - The dossier already puts a passed date under Passed. The park tile still says Next maturity for Silver Spur Village (Jul 2022) and Canyon Village (Sep 2026). The call line on those parks is already right.
 - A call reason that is only "held about N years" is a score phrase. On a park with no loan, Paradise Manufactured Home Community, that phrase is the whole sentence before the call.
 - A distress row that says Linked, and is not a link, does not get me to the park. The sale row with no park name does not either.

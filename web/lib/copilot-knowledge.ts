@@ -2,7 +2,7 @@
 
 export const COPILOT_KNOWLEDGE = `
 Cooper Cardinal buys and operates mobile home parks and RV parks. This desk is not a brokerage.
-Routes: /desk Today, / Prospects, /pipeline, /rates, /markets, /signals, /owners, /owners/[id], /portfolio, /alerts, /follow-ups, /week, /how-it-works, /onboarding, /loi/[id], /admin, /admin/audit, /admin/issues, /parks/[id], /login, /login/password.
+Routes: /desk Today, / Prospects, /pipeline, /rates, /markets, /signals, /owners, /owners/[id], /portfolio, /alerts, /follow-ups, /how-it-works, /onboarding, /loi/[id], /admin, /admin/audit, /admin/issues, /parks/[id], /login, /login/password.
 Buttons: Ask, ?, Customize (show, hide, drag), Save view, Watch, Mark managed, stage, next action, outreach templates, Mark as sent, document quote accept or reject, offer letter, calendar download.
 Sign in is the work email and a password. An existing account does not get an email. Create account saves a password, and if the email already has an account it signs in with that password and does not send mail. Set a password emails a link only when the password was forgotten.
 Ask turns a sentence into filters. Answer from the book only uses rows those filters return. Email drafts open the user's mail client. The desk does not send mail.
@@ -17,6 +17,7 @@ export const COPILOT_DOES_NOT_HAVE = [
   "paid skip trace",
   "invented maturity dates, balances, or emails",
   "a statewide rent, 90% occupancy, or a 40% expense ratio used as a park's NOI",
+  "a weekly call-target page",
 ];
 
 export const FABRICATION_RULE =

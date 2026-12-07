@@ -2,6 +2,38 @@
 
 Newest first. Written by the acquisitions-lead. Each session lists: date, what was tested and with which data, pass/fail per acceptance criterion, and defects with severity, steps to reproduce, expected vs actual, and a screenshot path.
 
+## 2026-12-07 — Item 29, remove This week
+
+Demo only, at http://127.0.0.1:3010. Branch team/remove-this-week, uncommitted. The header said Demo data on every page I opened. The call lines match the pinned clock, 2026-11-12. I did not open port 3000. I did not sign in. I did not save a case, a contact, a stage, or a paste. I did not click Save case, Add contact, Mark managed, Add to pipeline, Match, or Save box. I did not write the database.
+
+**Verdict: ship.**
+
+### Acceptance criteria
+
+1. **Pass.** The left rail is Today, Prospects, Follow-ups, Pipeline, Rate desk, Markets, Signals, Owners, Portfolio, Alerts, Admin, Help. There is no nav item labeled This week. The command palette, opened from "Search parks, or jump to a page", with the query week, shows one row, name contains "week". It has no This week entry. Screenshots `docs/team/screens/item29-menu-open.png`, `docs/team/screens/item29-desk-rail.png`, `docs/team/screens/item29-palette-week.png`.
+2. **Pass.** http://127.0.0.1:3010/week returns 404. The headings are 404 and "This page could not be found." The page does not show the title This week, the kicker Work, "call targets have a logged touch", "The target is the list, not a dollar quota", or "No untouched pressure in the book." Screenshot `docs/team/screens/item29-week-missing.png`.
+3. **Pass.** http://127.0.0.1:3010/how-it-works has no heading This week. The headings are How this desk works, Honest limits, Today, Prospects, Park, Pipeline, Follow-ups, Owners, and Sign in. It does not say "A call list and how many you have logged" or "The target is the number of calls, not a dollar quota." Screenshot `docs/team/screens/item29-help.png`.
+4. **Pass.** Today still has Do these today · 5, Follow-ups due, Calls worth making, and High score, never logged. Golden Sun is on Calls worth making. The line is "The loan is reported to come due May 2028. Confirm the real date and whether they want to hold." The date under it is May 2028. The score on that row is 45.5, the same score. Screenshots `docs/team/screens/item29-desk-nav.png`, `docs/team/screens/item29-desk-golden-sun.png`.
+5. **Pass.** Prospects still has the gold kicker This week directly above the heading Calls worth making. The kicker is the class text-gold, color rgb(146, 64, 14). Screenshot `docs/team/screens/item29-prospects-kicker.png`.
+6. **Pass.** Follow-ups opens. Overdue · 1 is Paradise RV Resort, 2026-11-06 · Contacted. Today · 0 and Upcoming · 0 say nothing in this bucket. Pipeline opens. Contacted · 1 is Paradise RV Resort, Overdue 2026-11-06. I did not change a stage. Screenshots `docs/team/screens/item29-follow-ups.png`, `docs/team/screens/item29-pipeline-contacted.png`.
+
+No blockers. No new backlog items. The lists above the Prospects table are still there. That stays item 31. `/freshness` was not in this test.
+
+The Playwright spec `web/e2e/core-workflow.spec.ts`, test "this week is not a call-target page", now also rejects the kicker Work and "No untouched pressure in the book." on `/week`. That one test passed. I did not rerun the suite.
+
+### Screenshots
+
+- `docs/team/screens/item29-menu-open.png`
+- `docs/team/screens/item29-desk-rail.png`
+- `docs/team/screens/item29-palette-week.png`
+- `docs/team/screens/item29-week-missing.png`
+- `docs/team/screens/item29-help.png`
+- `docs/team/screens/item29-desk-nav.png`
+- `docs/team/screens/item29-desk-golden-sun.png`
+- `docs/team/screens/item29-prospects-kicker.png`
+- `docs/team/screens/item29-follow-ups.png`
+- `docs/team/screens/item29-pipeline-contacted.png`
+
 ## 2026-11-16 — Items 25, 26, 27, and 28
 
 Demo only, at http://127.0.0.1:3010. Branch team/audit-labels. The header said Demo data on every page I opened. I did not open port 3000. I did not sign in. I did not save a case, a contact, a stage, or a paste. I did not click Save case, Add contact, or Mark managed. I typed an underwriting case on Saguaro and did not save it. I did not write the database.

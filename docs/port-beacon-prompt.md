@@ -388,7 +388,7 @@ Use it for on-demand work: enrich this park, re-check ownership, extract this do
   Each tier has a cadence, and the overdue list sits on the dashboard.
 - **Follow-ups page** with bulk actions.
 - **Keep** our Claude note structuring, which already extracts follow-ups.
-- **"This week" page** (Beacon's `/week`): pin a saved view as this week's call list with a target number, and show "N of M worked".
+- **"This week" page** (Beacon's `/week`): pin a saved view as this week's call list with a target number, and show "N of M worked". Removed 1 Dec 2026. Do not rebuild it. The morning list is Today.
 
 ### 4.3 Outreach drafting (never sends)
 **In Beacon:** `app/outreach/*`.
