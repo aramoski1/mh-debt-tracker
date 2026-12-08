@@ -2,6 +2,38 @@
 
 Newest first. Written by the acquisitions-lead. Each session lists: date, what was tested and with which data, pass/fail per acceptance criterion, and defects with severity, steps to reproduce, expected vs actual, and a screenshot path.
 
+## 2026-12-08 — Item 30, remove freshness
+
+Demo only, at http://127.0.0.1:3010. Branch team/remove-freshness, uncommitted. The header said Demo data on every page I opened. The call list still matches the pinned clock, 2026-11-12: Paradise RV Resort is overdue 2026-11-06. I did not open port 3000. I did not sign in. I did not save a case, a contact, a stage, or a paste. I did not click Save, Dismiss, Resolve, Match, or Mark managed. I did not write the database.
+
+**Verdict: ship.**
+
+### Acceptance criteria
+
+1. **Pass.** http://127.0.0.1:3010/freshness returns HTTP 404. The headings are 404 and "This page could not be found." The page does not show FRESHNESS, "When each source last ran", the columns Source, Status, Started, and Result, or "No runs recorded." There is no replacement sentence about sources. Screenshot `docs/team/screens/item30-freshness-missing.png`.
+2. **Pass.** http://127.0.0.1:3010/admin, title Desk settings. The link Data sources is gone, and the line "Last run, status, and the error or row counts from that run." is gone. The lede is "The buy box, and where accounts live. Spread overrides are not a second set of numbers; the model uses a measured spread only when that lender type has at least 8 loans." It does not open with "Sources,". Data issues, Park audit, Rate desk, Buy box, and Users stay. Screenshot `docs/team/screens/item30-admin.png`.
+3. **Pass.** http://127.0.0.1:3010/admin/issues, title Data issues. Source freshness is gone. The lede is "A failed source run is written here in plain language. Dismiss hides it. Resolve means someone looked at it." Park audit is a link to /admin/audit, and that page opens with the title Park audit. I did not click Dismiss or Resolve. Screenshots `docs/team/screens/item30-data-issues.png`, `docs/team/screens/item30-park-audit.png`.
+4. **Pass.** The left rail is Today, Prospects, Follow-ups, Pipeline, Rate desk, Markets, Signals, Owners, Portfolio, Alerts, Admin, Help. Admin, Rate desk, Today, Prospects, Signals, and Help are all there. There is no Data sources item and no Freshness item. The command palette, opened from "Search parks, or jump to a page", with the query sources, shows one row, name contains "sources", linking to /?q=sources. It does not offer a Data sources page. With the query freshness, the one row is name contains "freshness", linking to /?q=freshness. It does not offer /freshness. Screenshots `docs/team/screens/item30-desk-rail.png`, `docs/team/screens/item30-palette-sources.png`, `docs/team/screens/item30-palette-freshness.png`.
+5. **Pass.** http://127.0.0.1:3010/rates opens. The title is What money costs. The 5-year Treasury is 3.71% dated 2026-10-28. Measured spreads has an As of column: CMBS 2.10 pts, 18 loans, 2026-10-28; SBA 2.85 pts, 11 loans, 2026-10-28. I did not change a number and I did not expect a new rate or a new score. Screenshots `docs/team/screens/item30-rates.png`, `docs/team/screens/item30-rates-as-of.png`.
+
+No blockers. No new backlog items. Rate desk and Buy box are still linked from Admin. That stays item 31. The copilot knowledge file was not given a new sentence. That was locked, and I did not fail it.
+
+Today still opens. Do these today · 5. Golden Sun is on Calls worth making: "The loan is reported to come due May 2028. Confirm the real date and whether they want to hold." The score on that row is 45.5. Follow-ups due is Paradise RV Resort, 2026-11-06, overdue, Contacted. Pipeline is Contacted 1 and Target 0. I did not change a stage.
+
+The Playwright spec `web/e2e/core-workflow.spec.ts`, test "freshness is not a source log", already passed. I did not rerun the suite and I did not change the spec.
+
+### Screenshots
+
+- `docs/team/screens/item30-freshness-missing.png`
+- `docs/team/screens/item30-admin.png`
+- `docs/team/screens/item30-data-issues.png`
+- `docs/team/screens/item30-park-audit.png`
+- `docs/team/screens/item30-desk-rail.png`
+- `docs/team/screens/item30-palette-sources.png`
+- `docs/team/screens/item30-palette-freshness.png`
+- `docs/team/screens/item30-rates.png`
+- `docs/team/screens/item30-rates-as-of.png`
+
 ## 2026-12-07 — Item 29, remove This week
 
 Demo only, at http://127.0.0.1:3010. Branch team/remove-this-week, uncommitted. The header said Demo data on every page I opened. The call lines match the pinned clock, 2026-11-12. I did not open port 3000. I did not sign in. I did not save a case, a contact, a stage, or a paste. I did not click Save case, Add contact, Mark managed, Add to pipeline, Match, or Save box. I did not write the database.

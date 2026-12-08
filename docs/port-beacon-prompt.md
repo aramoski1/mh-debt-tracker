@@ -106,7 +106,7 @@ Port these first, because everything else depends on them.
 
 **Here:**
 - Add an `ingestion_errors` table written by the Python jobs. Stages: `edgar_fetch`, `recorder_fetch`, `assessor_fetch`, `ai_extract`, `match`, `db_save` and so on.
-- Add an Admin → "Data issues" page with dismiss and resolve. Link it from `/freshness`.
+- Add an Admin → "Data issues" page with dismiss and resolve. The freshness page was removed 8 Dec 2026. Do not rebuild it. Failed runs stay on Data issues.
 - Add a parks audit page like Beacon's `/properties/audit`. It flags:
   - placeholder names ("Park at {address}")
   - government owners

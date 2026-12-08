@@ -17,7 +17,7 @@ export default async function IssuesPage() {
   return (
     <div className="space-y-4">
       <PageHeader kicker="Admin" title="Data issues" lede="A failed source run is written here in plain language. Dismiss hides it. Resolve means someone looked at it." />
-      <p className="text-sm"><Link href="/freshness" className="text-accent">Source freshness</Link> · <Link href="/admin/audit" className="text-accent">Park audit</Link></p>
+      <p className="text-sm"><Link href="/admin/audit" className="text-accent">Park audit</Link></p>
       <Issues rows={open} />
     </div>
   );

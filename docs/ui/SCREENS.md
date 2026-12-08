@@ -28,6 +28,6 @@ One row per owner record, with the records that hold the most parks first. The p
 
 Deals already saved, plus the buy box. A park with no saved stage is not on the board. The decision is what is due today.
 
-## Alerts, portfolio, sources
+## Alerts and portfolio
 
-The same tables as before, in the new shell. Sources is the freshness log.
+The same tables as before, in the new shell. Failed source runs are on Data issues.
