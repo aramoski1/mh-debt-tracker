@@ -111,14 +111,14 @@ def quarters_back(today: date, n: int) -> list[tuple[int, int]]:
     return out
 
 
-def parse_form_index(text: str) -> Iterator[AbsFiling]:
-    """Parse EDGAR's fixed-width form.idx and yield ABS-EE filings."""
+def parse_form_index(text: str, form: str = "ABS-EE") -> Iterator[AbsFiling]:
+    """Parse EDGAR's fixed-width form.idx and yield filings of one form type (ABS-EE by default)."""
     for line in text.splitlines():
-        if not line.startswith("ABS-EE"):
+        if not line.startswith(form):
             continue
         # Columns are separated by 2+ spaces; the company name can contain single spaces.
         parts = re.split(r"\s{2,}", line.strip())
-        if len(parts) < 5 or parts[0] != "ABS-EE":
+        if len(parts) < 5 or parts[0] != form:
             continue
         form, company, cik, filed, path = parts[0], parts[1], parts[2], parts[3], parts[4]
         d = parse_date(filed)

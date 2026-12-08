@@ -167,6 +167,11 @@ class Recorder:
                 break  # another transaction started; stop looking
         return out
 
+    def seller_on_loan(self, deed_number: str, loan_doc: dict, owner_name: str | None) -> str | None:
+        """The seller's name when it also appears on the buyer's deed of trust: a seller carryback loan."""
+        deed = self.document(deed_number) if deed_number else None
+        return seller_carryback(deed, loan_doc, owner_name)
+
     def search_by_code(self, document_code: str, begin: date, end: date | None = None, page_size: int = 100) -> list[dict]:
         """Search by document code. Verified 2026-10-30: NS returns N/TR SALE, LP returns LIS PEND.
 
@@ -216,3 +221,32 @@ class Recorder:
                 break
             params["pageNumber"] += 1
         return out
+
+
+def seller_carryback(deed: dict | None, loan_doc: dict, owner_name: str | None) -> str | None:
+    """Return the seller's name if the seller on the deed is also a party to the deed of trust recorded with it.
+
+    The recorder index lists names without roles, so the seller is any name on the deed that is not the buyer
+    (the current owner). A seller who is also on the buyer's deed of trust is the lender: the seller carried
+    the note. Title companies (the trustee) are ignored on both documents.
+    """
+    from ..lenders import is_title_company
+
+    if not deed or deed.get("doc_type") != "deed" or loan_doc.get("doc_type") not in ("deed_of_trust", "mortgage"):
+        return None
+    owner = norm_entity(owner_name)
+
+    def others(doc: dict) -> dict[str, str]:
+        out = {}
+        for n in (doc.get("grantors") or []) + (doc.get("grantees") or []):
+            nn = norm_entity(n)
+            if not nn or is_title_company(n) or (owner and (owner in nn or nn in owner)):
+                continue
+            out[nn] = n
+        return out
+
+    sellers = others(deed)
+    for nn, name in others(loan_doc).items():
+        if nn in sellers:
+            return clean(name)
+    return None

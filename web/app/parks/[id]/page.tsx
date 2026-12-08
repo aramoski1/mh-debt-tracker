@@ -124,6 +124,8 @@ export default async function ParkPage({ params }: { params: Promise<{ id: strin
     .filter((x) => x.last_sale_price)
     .sort((a, b) => String(b.last_sale_date ?? "").localeCompare(String(a.last_sale_date ?? "")))[0];
   const { data: water } = await supabase.from("water_systems").select("*").eq("park_id", id);
+  const { data: homeRows } = await supabase.from("park_home_counts").select("homes, as_of").eq("park_id", id);
+  const homes = ((homeRows ?? []) as { homes: number; as_of: string }[])[0];
   const [{ data: box }, { data: port }, { data: watch }, { data: quotes }, { data: defs }, { data: parkRow }, { data: rents }, { data: sales }] = await Promise.all([
     supabase.from("buy_box").select("*").eq("id", 1).maybeSingle(),
     supabase.from("portfolio").select("park_id"),
@@ -173,6 +175,7 @@ export default async function ParkPage({ params }: { params: Promise<{ id: strin
           <p className="mt-1 text-body">
             {[p.address, p.city, p.state, p.zip].filter(Boolean).join(", ")} · {KIND_LABEL[p.kind]}
             {p.units != null ? ` · ${p.units} sites` : ""}
+            {homes ? ` · ${homes.homes} homes on the assessor's mobile home roll (${homes.as_of})` : ""}
           </p>
           <p className="mt-2">
             <span className="text-muted">Owner </span>

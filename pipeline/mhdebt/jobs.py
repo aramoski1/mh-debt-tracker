@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -22,8 +23,8 @@ from .match import Candidate, Probe, best_match, haversine_m, nearest, similarit
 from .normalize import nice_title, norm_entity
 from .rates import RateCurve, fetch_prints
 from .scoring import LoanFacts, ParkFacts, Score, acquisition_fit, score
-from .sources import agency, edgar_cmbs, edgar_search, exhibits, fdic, form_d, hifld, hud_fha, maricopa, news, pima, sba
-from .sources import epa, fema
+from .sources import agency, edgar_10d, edgar_cmbs, edgar_search, exhibits, fdic, form_d, hifld, hud_fha, maricopa, news, pima, sba
+from .sources import epa, fema, maricopa_files
 from .sources.doc_types import CURE_TYPES, DISTRESS_TYPES, LOAN_TYPES
 from .spreads import median_spreads, spread_for_model, spreads_by_term
 
@@ -278,6 +279,97 @@ def upsert_cmbs_loan(conn, ln: edgar_cmbs.CmbsLoan) -> int:
     return n
 
 
+def _find_annex(client: PoliteClient, trust: str, tries: int = 3) -> dict[str, dict]:
+    """The first prospectus for this deal whose annex table names its loans. Empty if none is found."""
+    urls: list[str] = []
+    for q in edgar_10d.trust_queries(trust):
+        params = {"q": q, "forms": "424B5,424B2,424B3", "dateRange": "custom",
+                  "startdt": "2001-01-01", "enddt": date.today().isoformat()}
+        payload = client.get(edgar_10d.EFTS_URL, params=params, cache_ttl=30 * 86400).json()
+        urls = edgar_10d.prospectus_hits(payload)
+        if urls:
+            break
+    for url in urls[:tries]:
+        try:
+            annex = edgar_10d.annex_properties(client.get(url, cache_ttl=365 * 86400).content)
+        except Exception as exc:  # noqa: BLE001 - a missing or odd document should not stop the trust
+            log.warning("annex %s failed: %s", url, exc)
+            continue
+        if annex:
+            return annex
+    return {}
+
+
+def ingest_cmbs_10d(conn, client: PoliteClient, states: list[str], today: date | None = None,
+                    annex_limit: int = 5) -> dict:
+    """Park loans from the 10-D trustee statements of deals that have no ABS-EE tape (issued before 2017).
+
+    Each loan is stored as source 'cmbs' with id '{trust_cik}:10d:{pros_id}'. The statement has no property
+    name, so up to `annex_limit` trusts a night are looked up in their prospectus to get one; until then the
+    loan cannot be matched to a park and stays unlinked with its city and state."""
+    with db.source_run(conn, "cmbs_10d") as stats:
+        state = db.get_state(conn, "cmbs_10d")
+        seen: dict = state.get("seen", {})
+        annexes: dict = state.get("annex", {})
+        filings = edgar_10d.legacy_10d_filings(client, today=today, skip_ciks=set(db.get_state(conn, "cmbs")
+                                                                                  .get("seen", {}).keys()))
+        stats["filings"] = len(filings)
+        n_loans = paid_off = named = looked = 0
+        for f in filings:
+            if seen.get(f.cik) == f.accession:
+                continue
+            try:
+                loans = edgar_10d.fetch_statement(client, f, states)
+            except Exception as exc:  # noqa: BLE001 - one bad filing should not stop the run
+                log.warning("10-D %s failed: %s", f.company, exc)
+                continue
+            if loans is None:
+                seen[f.cik] = f.accession
+                continue
+            if any(not ln.name for ln in loans):
+                annex = annexes.get(f.cik)
+                if annex is None and looked < annex_limit:
+                    looked += 1
+                    try:
+                        found = _find_annex(client, f.company)
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("prospectus search %s failed: %s", f.company, exc)
+                        found = None
+                    if found is not None:
+                        wanted = {(ln.pros_id or "").lstrip("0") for ln in loans}
+                        annex = annexes[f.cik] = {k: v for k, v in found.items() if k in wanted}
+                if annex:
+                    named += edgar_10d.apply_annex(loans, annex)
+            ids = []
+            for ln in loans:
+                sid = f"{ln.trust_cik}:10d:{ln.key}"
+                rec = {
+                    "current_balance": ln.balance, "maturity_date": ln.maturity,
+                    "maturity_basis": "reported" if ln.maturity else "unknown", "note_rate": ln.rate,
+                    "payment_status": ln.payment_status, "status": "active",
+                    "property_name_raw": ln.name, "property_address_raw": ln.address,
+                    "property_city_raw": ln.city, "property_state_raw": ln.state, "property_zip_raw": ln.zip,
+                    "raw": {"from": "10-D", "trust": ln.trust_name, "trust_cik": ln.trust_cik, "pros_id": ln.pros_id,
+                            "loan_id": ln.loan_id, "type_code": ln.type_code, "units": ln.units,
+                            "anticipated_repay": db.iso(ln.ard), "paid_through": db.iso(ln.paid_through),
+                            "flags": sorted(ln.flags), "servicer_comment": ln.comment,
+                            "modified": "modified" in ln.flags, "period_end": db.iso(ln.period)},
+                }
+                _loan_with_lender(conn, rec, ln.trust_name, "cmbs_trust")
+                db.upsert_loan(conn, "cmbs", sid, rec)
+                ids.append(sid)
+                n_loans += 1
+            paid_off += conn.execute("""update loans set status='paid_off', updated_at=now()
+                                        where source='cmbs' and raw->>'trust_cik' = %s and raw->>'from' = '10-D'
+                                          and status='active' and not (source_loan_id = any(%s))""",
+                                     (f.cik, ids)).rowcount
+            seen[f.cik] = f.accession
+            db.set_state(conn, "cmbs_10d", {"seen": seen, "annex": annexes})
+            conn.commit()
+        stats.update(park_loans=n_loans, named_from_prospectus=named, prospectus_lookups=looked, paid_off=paid_off)
+    return stats
+
+
 def ingest_agency_file(conn, path: Path, agency_name: str, states: list[str]) -> dict:
     with db.source_run(conn, f"{agency_name}_file") as stats:
         n = 0
@@ -384,12 +476,16 @@ def ingest_recorder_maricopa(conn, client: PoliteClient) -> dict:
                    o.entity_type, o.park_count
             from parcels pa join parks p on p.id = pa.park_id left join owners o on o.id = p.owner_id
             where pa.county='maricopa'""").fetchall()
-        found = unlinked = 0
+        found = unlinked = carryback = 0
         searched: set[str] = set()
         for p in parcels:
             for d in rec.adjacent_loans(p["last_deed_number"], p["owner_name"]) if p["last_deed_number"] else []:
                 d["park_id"], d["apns"] = str(p["park_id"]), [p["apn"]]
                 d.setdefault("raw", {})["linked_by"] = "deed_adjacency"
+                seller = rec.seller_on_loan(p["last_deed_number"], d, p["owner_name"])
+                if seller:
+                    d["raw"]["seller_carryback"] = seller
+                    carryback += 1
                 db.upsert_recorded_document(conn, d)
                 found += 1
             owner_key = norm_entity(p["owner_name"])
@@ -411,7 +507,8 @@ def ingest_recorder_maricopa(conn, client: PoliteClient) -> dict:
                 found += 1
             conn.commit()
         conn.commit()
-        stats.update(parcels=len(parcels), documents=found, unlinked_for_review=unlinked)
+        stats.update(parcels=len(parcels), documents=found, unlinked_for_review=unlinked,
+                     seller_carryback=carryback)
     return stats
 
 
@@ -474,12 +571,14 @@ def build_county_loans(conn, today: date | None = None) -> dict:
             if d["doc_type"] not in LOAN_TYPES:
                 continue
             ex = d["extracted"] or {}
-            lender = ex.get("lender_name") or _lender_from_doc(d, d["owner_norm"] or "")
+            seller = (d["raw"] or {}).get("seller_carryback")
+            lender = ex.get("lender_name") or seller or _lender_from_doc(d, d["owner_norm"] or "")
             rec = {"park_id": str(d["park_id"]), "recording_date": d["recording_date"],
                    "origination_date": d["recording_date"], "original_amount": d["amount"] or ex.get("loan_amount"),
                    "document_id": str(d["id"]), "borrower_name_raw": ex.get("borrower_name"),
                    "property_state_raw": d["park_state"], "maturity_basis": "unknown",
-                   "raw": {"county": d["county"], "recording_number": d["recording_number"]}}
+                   "raw": {"county": d["county"], "recording_number": d["recording_number"],
+                           **({"seller_carryback": True, "seller": seller} if seller else {})}}
             if lender:
                 rec["lender_id"] = db.upsert_lender(conn, lender, "unknown")
                 rec["lender_name_raw"] = lender
@@ -513,12 +612,31 @@ def build_county_loans(conn, today: date | None = None) -> dict:
                                              where rd.county=%s and rd.recording_number=%s""",
                                           (d["county"], d["references_number"])).fetchone()
                 if not target:
+                    # A release names the lender. Prefer the loan from that lender, including one already marked
+                    # refinanced: the old lender's release usually follows the refinance that paid it off.
+                    named = {norm_entity(strip_descriptors(n)) for n in (d["grantors"] or []) + (d["grantees"] or [])}
+                    named.discard("")
+                    for c in conn.execute("""select id, lender_name_raw from loans where park_id=%s and source='county'
+                                             and status in ('active', 'foreclosure', 'refinanced')
+                                             and recording_date < %s order by recording_date""", (park, when)):
+                        if c["lender_name_raw"] and norm_entity(strip_descriptors(c["lender_name_raw"])) in named:
+                            target = c
+                            break
+                if not target:
                     target = conn.execute("""select id from loans where park_id=%s and source='county'
                                              and status in ('active', 'foreclosure') and recording_date < %s
                                              order by recording_date limit 1""", (park, when)).fetchone()
                 if target:
                     conn.execute("update loans set status='released', updated_at=now() where id=%s", (target["id"],))
                     released += 1
+            elif t in ("assignment", "modification"):
+                if recent:
+                    what = ("Loan assigned" if t == "assignment" else "Loan modified")
+                    why = ("An assignment of the deed of trust usually means the note was sold or moved."
+                           if t == "assignment" else "A recorded modification often extends or reprices the loan.")
+                    db.add_alert(conn, park, "loan_change", f"{what} on {d['park_name']}",
+                                 f"{why} Recorded {d['recording_date']} ({d['recording_number']})",
+                                 f"{t}:{d['county']}:{d['recording_number']}")
             elif t in CURE_TYPES:
                 conn.execute("update loans set status='active' where park_id=%s and source='county' "
                              "and status='foreclosure'", (park,))
@@ -963,22 +1081,66 @@ def spread_map(conn) -> dict[str, dict]:
 # Maricopa document codes verified against /documents/search on 2026-10-30.
 DISTRESS_CODES = ("NS", "LP")
 
+# Search codes for loan activity after the purchase: new deeds of trust (refinances), releases (payoffs),
+# assignments (note sales) and modifications (extensions). Unlike NS and LP these codes have not been checked
+# against the live search yet. A row is kept only when the description the search returns normalizes to one of
+# LOAN_ACTIVITY_TYPES, so a wrong code adds nothing. `mhdebt probe recorder-codes` prints what each code returns.
+LOAN_ACTIVITY_CODES = tuple(c.strip().upper() for c in
+                            os.getenv("MARICOPA_LOAN_CODES", "DT,RD,RL,AS,AD,MD,MF,SP,PR").split(",") if c.strip())
+LOAN_ACTIVITY_TYPES = LOAN_TYPES | {"release", "partial_release", "assignment", "modification"}
+# Each document needs its own request for the party names, so the nightly sweep is capped.
+LOAN_SWEEP_DAYS = int(os.getenv("MARICOPA_SWEEP_DAYS", "3"))
+LOAN_SWEEP_LIMIT = int(os.getenv("MARICOPA_SWEEP_LIMIT", "1500"))
 
-def prepare_distress(client: PoliteClient, days: int = 14, limit: int = 80) -> list[dict]:
-    """Download notice-of-sale and lis pendens documents before opening the database."""
+
+def _sweep(client: PoliteClient, codes: tuple[str, ...], wanted: set[str], days: int, limit: int) -> list[dict]:
+    """Search each code over the window, keep wanted types, and fetch the parties for each kept row."""
     rec = maricopa.Recorder(client)
     end = date.today()
     begin = end - timedelta(days=days)
     out: list[dict] = []
-    for code in DISTRESS_CODES:
-        for row in rec.search_by_code(code, begin, end):
+    seen: set[str] = set()
+    for code in codes:
+        try:
+            rows = rec.search_by_code(code, begin, end)
+        except Exception as exc:  # noqa: BLE001 - one bad code should not stop the others
+            log.warning("recorder search %s failed: %s", code, exc)
+            continue
+        for row in rows:
+            if row["doc_type"] not in wanted or row["recording_number"] in seen:
+                continue
             if len(out) >= limit:
                 return out
+            seen.add(row["recording_number"])
             full = row
             if not row.get("grantors") and not row.get("grantees"):
                 full = rec.document(row["recording_number"]) or row
             out.append(full)
     return out
+
+
+def prepare_distress(client: PoliteClient, days: int = 14, limit: int = 80) -> list[dict]:
+    """Download notice-of-sale and lis pendens documents before opening the database."""
+    return _sweep(client, DISTRESS_CODES, set(DISTRESS_TYPES), days, limit)
+
+
+def prepare_loan_activity(client: PoliteClient, days: int | None = None, limit: int | None = None) -> list[dict]:
+    """Deeds of trust, releases, assignments and modifications recorded in the last few days, with parties."""
+    return _sweep(client, LOAN_ACTIVITY_CODES, set(LOAN_ACTIVITY_TYPES),
+                  LOAN_SWEEP_DAYS if days is None else days, LOAN_SWEEP_LIMIT if limit is None else limit)
+
+
+def _owner_parks(conn, d: dict) -> set[str]:
+    """Parks whose entity owner is named on the document. People are skipped: their names collide with strangers."""
+    names = [norm_entity(x) for x in (d.get("grantors") or []) + (d.get("grantees") or []) if norm_entity(x)]
+    if not names:
+        return set()
+    hits = conn.execute("""
+        select p.id as park_id
+        from owners o join parks p on p.owner_id = o.id
+        where o.entity_type not in ('individual', 'unknown')
+          and o.name_norm = any(%s)""", (names,)).fetchall()
+    return {str(h["park_id"]) for h in hits}
 
 
 def ingest_distress_prepared(conn, docs: list[dict]) -> dict:
@@ -991,15 +1153,7 @@ def ingest_distress_prepared(conn, docs: list[dict]) -> dict:
         for d in docs:
             if d.get("doc_type") not in DISTRESS_TYPES:
                 continue
-            names = [norm_entity(x) for x in (d.get("grantors") or []) + (d.get("grantees") or []) if norm_entity(x)]
-            hits = []
-            if names:
-                hits = conn.execute("""
-                    select o.id, o.park_count, p.id as park_id
-                    from owners o join parks p on p.owner_id = o.id
-                    where o.entity_type not in ('individual', 'unknown')
-                      and o.name_norm = any(%s)""", (names,)).fetchall()
-            park_ids = {str(h["park_id"]) for h in hits if (h["park_count"] or 0) == 1}
+            park_ids = _owner_parks(conn, d)
             d.setdefault("raw", {})["linked_by"] = "distress_code"
             if len(park_ids) == 1:
                 d["park_id"] = next(iter(park_ids))
@@ -1010,6 +1164,114 @@ def ingest_distress_prepared(conn, docs: list[dict]) -> dict:
             db.upsert_recorded_document(conn, d)
         conn.commit()
         stats.update(documents=linked + unlinked, linked=linked, unlinked_for_review=unlinked)
+    return stats
+
+
+def ingest_loan_activity_prepared(conn, docs: list[dict]) -> dict:
+    """Keep only documents that name an entity owner of a tracked park; everything else is someone else's house.
+
+    One park: linked, so build_county_loans turns a deed of trust into a loan and replays releases, assignments
+    and modifications against it. An owner of several parks: stored unlinked, with the candidate parks in raw,
+    because the document index carries no parcel number to say which park it covers.
+    """
+    with db.source_run(conn, "maricopa_loan_activity") as stats:
+        linked = unlinked = skipped = 0
+        for d in docs:
+            if d.get("doc_type") not in LOAN_ACTIVITY_TYPES:
+                continue
+            park_ids = _owner_parks(conn, d)
+            if not park_ids:
+                skipped += 1
+                continue
+            raw = d.setdefault("raw", {})
+            raw["linked_by"] = "loan_sweep"
+            if len(park_ids) == 1:
+                d["park_id"] = next(iter(park_ids))
+                linked += 1
+            else:
+                d["park_id"] = None
+                raw["candidate_parks"] = sorted(park_ids)
+                unlinked += 1
+            db.upsert_recorded_document(conn, d)
+        conn.commit()
+        stats.update(scanned=len(docs), linked=linked, unlinked_for_review=unlinked, not_a_park_owner=skipped)
+    return stats
+
+
+ASSESSOR_FILE_MAX_AGE_DAYS = 30  # the rolls change slowly; one download a month is enough
+
+
+def prepare_assessor_files(client: PoliteClient, dest: Path | None = None) -> dict[str, Path]:
+    """Download the sales affidavit and mobile home ZIPs from the Maricopa Assessor data page, monthly."""
+    dest = dest or settings.data_dir / "assessor"
+    dest.mkdir(parents=True, exist_ok=True)
+    page = client.get(maricopa_files.PAGE, cache_ttl=7 * 86400).content
+    out: dict[str, Path] = {}
+    for kind, url in maricopa_files.download_links(page).items():
+        path = dest / f"maricopa_{kind}.zip"
+        fresh = path.exists() and (date.today() - date.fromtimestamp(path.stat().st_mtime)).days < ASSESSOR_FILE_MAX_AGE_DAYS
+        if not fresh:
+            client.download(url, path)
+        out[kind] = path
+    return out
+
+
+def assessor_files_due(conn, today: date | None = None) -> bool:
+    last = db.get_state(conn, "maricopa_assessor_files").get("loaded_on")
+    return not last or ((today or date.today()) - date.fromisoformat(last)).days >= ASSESSOR_FILE_MAX_AGE_DAYS
+
+
+def ingest_assessor_files(conn, files: dict[str, Path], today: date | None = None) -> dict:
+    """Park sales from the affidavit roll (with the financing method when present) and homes per park."""
+    today = today or date.today()
+    with db.source_run(conn, "maricopa_assessor_files") as stats:
+        parcels = conn.execute("""select pa.apn, pa.park_id, pa.situs_address, p.name
+                                  from parcels pa join parks p on p.id = pa.park_id
+                                  where pa.county = 'maricopa'""").fetchall()
+        by_key = {maricopa_files.apn_key(r["apn"]): r["apn"] for r in parcels}
+        park_of = {r["apn"]: str(r["park_id"]) for r in parcels}
+        name_of = {str(r["park_id"]): r["name"] for r in parcels}
+        if files.get("sales"):
+            rows, missing = maricopa_files.read_sales(files["sales"], by_key)
+            carry = 0
+            for r in rows:
+                pid = park_of[r["apn"]]
+                conn.execute(
+                    """insert into transactions (source, source_id, park_id, county, apn, sale_date, price,
+                                                 financing, grantor, grantee, recording_number, owner_name)
+                       values ('assessor_affidavit', %s, %s, 'maricopa', %s, %s, %s, %s, %s, %s, %s, %s)
+                       on conflict (source, source_id) do update set
+                         park_id = excluded.park_id, price = excluded.price, financing = excluded.financing,
+                         grantor = excluded.grantor, grantee = excluded.grantee,
+                         recording_number = excluded.recording_number, owner_name = excluded.owner_name""",
+                    (f"maricopa:{r['apn']}:{r['sale_date']}", pid, r["apn"], r["sale_date"], r["price"],
+                     r["financing"], r["grantor"], r["grantee"], r["recording_number"], r["grantee"]))
+                if r["financing"] == "seller_carryback":
+                    carry += 1
+                    if (today - r["sale_date"]).days <= 730:
+                        db.add_alert(conn, pid, "loan_change", f"Seller-financed sale of {name_of[pid]}",
+                                     f"The {r['sale_date']} affidavit of value says the seller carried the loan"
+                                     f"{' (' + r['grantor'] + ')' if r['grantor'] else ''}. These notes are usually "
+                                     "short balloons.", f"carryback:{r['apn']}:{r['sale_date']}")
+            stats.update(park_sales=len(rows), seller_carryback=carry, sales_columns_missing=missing)
+        if files.get("mobile_home"):
+            sites: dict[str, set] = {}
+            for r in parcels:
+                if r["situs_address"]:
+                    sites.setdefault(maricopa_files.site_address(r["situs_address"]), set()).add(str(r["park_id"]))
+            unique_sites = {a: next(iter(p)) for a, p in sites.items() if a and len(p) == 1}
+            apn_park = {k: park_of[a] for k, a in by_key.items()}
+            counts, missing = maricopa_files.count_homes(files["mobile_home"], apn_park, unique_sites)
+            for pid, (homes, how) in counts.items():
+                conn.execute("""insert into park_home_counts (park_id, source, homes, matched_by, as_of)
+                                values (%s, 'maricopa_assessor', %s, %s, %s)
+                                on conflict (park_id, source) do update set homes = excluded.homes,
+                                  matched_by = excluded.matched_by, as_of = excluded.as_of""",
+                             (pid, homes, how, today))
+            stats.update(parks_with_home_counts=len(counts), homes_columns_missing=missing)
+        if files:
+            db.set_state(conn, "maricopa_assessor_files", {"loaded_on": today.isoformat()})
+        conn.commit()
     return stats
 
 
@@ -1162,9 +1424,32 @@ def prepare_edgar(client: PoliteClient) -> list[dict]:
 
 
 def prepare_news(client: PoliteClient) -> list[dict]:
-    xml = client.get(news.NEWS_URL, params={"q": news.QUERY, "hl": "en-US", "gl": "US", "ceid": "US:en"},
-                     cache_ttl=3600).content
-    return news.parse_rss(xml)
+    """Google News for the fixed park queries, then trade feeds filtered to items that mention a park."""
+    out: list[dict] = []
+    seen: set[str] = set()
+    for q in (news.QUERY, *news.LOAN_QUERIES):
+        try:
+            xml = client.get(news.NEWS_URL, params={"q": q, "hl": "en-US", "gl": "US", "ceid": "US:en"},
+                             cache_ttl=3600).content
+        except Exception as exc:  # noqa: BLE001 - one query failing should not drop the rest
+            log.warning("news query %s failed: %s", q, exc)
+            continue
+        for row in news.parse_rss(xml):
+            if row["source_id"] not in seen:
+                seen.add(row["source_id"])
+                out.append(row)
+    for name, url in news.TRADE_FEEDS:
+        try:
+            xml = client.get(url, cache_ttl=3600).content
+        except Exception as exc:  # noqa: BLE001
+            log.warning("feed %s failed: %s", name, exc)
+            continue
+        for row in news.parse_rss(xml, limit=50, source="trade_press", park_only=True):
+            row["snippet"] = row["snippet"] or name.replace("_", " ").title()
+            if row["source_id"] not in seen:
+                seen.add(row["source_id"])
+                out.append(row)
+    return out
 
 
 def ingest_filings_prepared(conn, rows: list[dict], source: str) -> dict:

@@ -19,7 +19,15 @@ type Offering = {
 };
 type Hit = { source: string; source_id: string; title: string | null; url: string | null; filed_on: string | null; form: string | null; snippet: string | null };
 type Distress = { source_id: string; event_type: string; county: string | null; event_date: string | null; amount: number | null; title: string | null; park_id: string | null };
-type Sale = { source_id: string; county: string | null; apn: string | null; sale_date: string | null; price: number | null; sites: number | null; price_per_site: number | null; owner_name: string | null; park_id: string | null };
+const FINANCING: Record<string, string> = {
+  seller_carryback: "Seller carryback",
+  new_loan: "New loan",
+  assumption: "Loan assumed",
+  cash: "Cash",
+  exchange: "Exchange",
+  other: "Other",
+};
+type Sale = { source_id: string; county: string | null; apn: string | null; sale_date: string | null; price: number | null; sites: number | null; price_per_site: number | null; owner_name: string | null; park_id: string | null; source?: string; financing?: string | null };
 type Entity = { id: string; name: string; zip: string; kind: string };
 
 export default async function SignalsPage() {
@@ -145,7 +153,7 @@ export default async function SignalsPage() {
       </Section>
         )},
         { id: "sales", label: "Sales", content: (
-      <Section title="Assessor sale prices">
+      <Section title="Park sale prices (assessor roll and sale affidavits)">
         <table className="w-full">
           <thead className="bg-sunken text-left text-xs text-muted">
             <tr>
@@ -154,6 +162,7 @@ export default async function SignalsPage() {
               <th className="px-4 py-2 font-medium">Date</th>
               <th className="px-4 py-2 text-right font-medium">Price</th>
               <th className="px-4 py-2 text-right font-medium">Per site</th>
+              <th className="px-4 py-2 font-medium">Financing</th>
               <th className="px-4 py-2 font-medium">Assessor owner</th>
             </tr>
           </thead>
@@ -165,10 +174,11 @@ export default async function SignalsPage() {
                 <td className="num px-4 py-2">{row.sale_date}</td>
                 <td className="num px-4 py-2 text-right">{money(row.price)}</td>
                 <td className="num px-4 py-2 text-right">{row.price_per_site == null ? "—" : money(row.price_per_site)}</td>
+                <td className="px-4 py-2">{FINANCING[row.financing ?? ""] ?? "—"}</td>
                 <td className="px-4 py-2">{row.owner_name}</td>
               </tr>
             ))}
-            {!sales?.length && <Empty cols={6} label="No assessor sale prices on park parcels." />}
+            {!sales?.length && <Empty cols={7} label="No assessor sale prices on park parcels." />}
           </tbody>
         </table>
       </Section>
