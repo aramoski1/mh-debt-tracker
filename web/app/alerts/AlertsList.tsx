@@ -20,6 +20,7 @@ const KIND: Record<string, string> = {
   maturity_window: "Maturing",
   score_jump: "Score jump",
   release: "Payoff",
+  loan_change: "Loan change",
 };
 
 export default function AlertsList({ rows }: { rows: AlertRow[] }) {

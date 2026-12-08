@@ -134,6 +134,9 @@ mhdebt probe edgar          # one page of EDGAR search hits, as links
 mhdebt probe news           # Google News headlines, not the articles
 mhdebt probe pinal          # confirms the Mobile use filter is empty before any load
 mhdebt probe azgeo          # state parcel fields; owner and use code are absent
+mhdebt probe recorder-codes # rows and descriptions each Maricopa loan search code returns
+mhdebt probe ten-d          # older CMBS trusts' 10-D statements: tables found and park loans
+mhdebt probe assessor-files # Maricopa Assessor sales affidavit and mobile home files: columns and first row
 ```
 
 What to look for:
@@ -142,6 +145,9 @@ What to look for:
 - **Maricopa parcels**: codes in the 0840 to 0899 range.
 - **Pima**: if park codes don't start with 084/085/089, set `PIMA_PARK_WHERE` in `.env` to the right filter.
 - **FDIC**: every field should say `ok`. If one says `MISSING`, change it in `sources/fdic.py`.
+- **Recorder codes**: the default loan codes (`DT,RD,RL,AS,AD,MD,MF,SP,PR`) were not checked against the live search when they were added on 2026-12-08. Keep the codes whose descriptions map to `deed_of_trust`, `release`, `assignment` or `modification`, and put that list in the `MARICOPA_LOAN_CODES` variable. A code that returns nothing, or returns other document types, adds nothing.
+- **10-D statements**: the parser reads tables by their header words. Each statement should show a `loan_detail` table with `state`, `type` and `pros_id` columns. If a trustee's layout gives no tables, save that EX-99.1 as a fixture and add its header words to `COLUMNS` in `sources/edgar_10d.py`.
+- **Assessor files**: the columns must include a parcel number, a sale date and a sale price for sales, and a land parcel or situs address for mobile homes. If the job reports `sales_columns_missing` or `homes_columns_missing`, add the real header names to `SALES_ALIASES` or `MOBILE_ALIASES` in `sources/maricopa_files.py`.
 
 If something doesn't parse, select the probe output in the terminal, add it to the Cursor chat (Cmd+L / Ctrl+L), and ask the agent to fix the parser and add a test using that response as a fixture.
 
@@ -176,6 +182,12 @@ mhdebt ingest cmbs
 ```
 
 This reads EDGAR's quarterly index, finds each CMBS trust's latest monthly ABS-EE filing, streams its EX-102 XML, and keeps loans on manufactured housing (property type `MH`) plus RV parks coded as other/lodging/mixed use. Portfolio loans are split across all of their properties by site count (or value), so a park only carries its own share. When a loan drops out of a trust's monthly report, it's marked paid off. An empty filing index does not pay the book off, and a loan that shows up again is active. A later tape replaces the balance, rate, and maturity that the same source wrote. A value Jack entered, or a date taken from a quoted document, stays. Partial-year income figures are annualized. The first run takes a while (hundreds of trusts); later runs skip trusts already processed that month.
+
+```bash
+mhdebt ingest cmbs-10d
+```
+
+Deals issued before 2017 never file ABS-EE, and they hold the 10-year loans coming due now. This reads each such trust's latest 10-D trustee statement (exhibit EX-99.1) and keeps MH loans with their city, state, rate, balance, maturity, and any delinquency, special servicing or modification flag, plus the special servicer's comment when the statement has one. The statement has no property name, so up to five trusts a night are looked up in their prospectus (EDGAR full-text search, then the Annex A loan table); a name is filled only when the loan number and city agree. A loan without a name stays unlinked until then. Loans are stored as source `cmbs` with id `{trust_cik}:10d:{pros_id}`. A loan that drops out of the next statement is marked paid off.
 
 ### 4b. Fannie Mae and Freddie Mac (free, manual download, monthly)
 
@@ -219,6 +231,16 @@ mhdebt ingest recorder --county maricopa
 How it finds loans without a search API: each Maricopa parcel carries `DEED_NUMBER`, the recording number of the last deed. When a park is bought with a loan, the deed of trust is recorded right behind the deed, so the pipeline checks the next few recording numbers. That catches every financed acquisition for free.
 
 To also catch **refinances, modifications, releases and foreclosure notices** after the purchase, it needs a name search. Because a name search returns documents without a parcel, results are attached to a park only when that's unambiguous: the owner is a company or trust (people's names collide with strangers') that owns exactly one tracked park. Everything else is saved unlinked so it can be reviewed rather than guessed onto the wrong park. `GET /documents/search` on the public API does not filter by name (it ignores `name` and returns blank party names), so do not put that URL in `MARICOPA_RECORDER_SEARCH_URL`. The website search at recorder.maricopa.gov is the one that accepts a name. Open it with your browser's developer tools on the Network tab, run a name search, and copy the JSON URL the page calls. Put it in `MARICOPA_RECORDER_SEARCH_URL`; the code sends `name`, `beginDate`, `endDate`, `pageSize` and `pageNumber` (adjust in `Recorder.search_by_name` if the page uses different parameter names).
+
+**Loan activity after the purchase.** The public search does filter by document code and date, so the nightly run sweeps the last `MARICOPA_SWEEP_DAYS` (default 3) days of deeds of trust, releases, assignments and modifications, opens each one for its party names (at most `MARICOPA_SWEEP_LIMIT`, default 1,500), and keeps the ones that name an entity owner of a tracked park. One park: attached, so `build` turns a deed of trust into a refinance and replays the release, assignment or modification. An owner of several parks: stored with `park_id` empty and the candidate parks in `raw`, for review. To backfill a year once:
+
+```bash
+mhdebt ingest loan-activity --days 365 --limit 20000
+```
+
+**Seller carryback.** When the acquisition deed of trust names the seller from the deed, the loan is saved with the seller as lender and `seller_carryback` in `raw`. The sale affidavit file below can also flag one.
+
+**Assessor files.** `mhdebt ingest assessor-files` downloads the Maricopa Assessor's free sales affidavit and mobile home ZIPs (or loads ones you pass with `--sales` and `--mobile-home`). Park sales are stored in `transactions` as source `assessor_affidavit`, with the financing method when the file has it. Homes on the mobile home roll are counted per park by land parcel, else by the park's street address, into `park_home_counts`. The nightly run does this once every 30 days.
 
 **Pima** has a free portal but no API. Search by owner name for deeds of trust, releases and modifications, export the results, and load them:
 
@@ -316,11 +338,11 @@ What the team gets:
 Push to GitHub, then in the repo's **Settings > Secrets and variables > Actions**:
 
 - Secrets: `DATABASE_URL`, `ANTHROPIC_API_KEY`
-- Variables: `SEC_USER_AGENT` (for example `Vertical Frame research alec@verticalframe.ai`), `TARGET_STATES` (`AZ`), `MAX_DOCS_PER_RUN`, `MARICOPA_RECORDER_SEARCH_URL`
+- Variables: `SEC_USER_AGENT` (for example `Vertical Frame research alec@verticalframe.ai`), `TARGET_STATES` (`AZ`), `MAX_DOCS_PER_RUN`, `MARICOPA_RECORDER_SEARCH_URL`, and optionally `MARICOPA_LOAN_CODES`, `MARICOPA_SWEEP_DAYS`, `MARICOPA_SWEEP_LIMIT`
 
 `.github/workflows/pipeline.yml` runs `mhdebt run`, then `mhdebt jobs`, every night at 2:17 AM Arizona time (09:17 UTC). GitHub may start a scheduled run later than that. It can also be run by hand from the Actions tab. As of November 11, 2026 the Actions secrets `DATABASE_URL` and `ANTHROPIC_API_KEY` are set. If `DATABASE_URL` is empty, the run stops before it downloads anything and the parks stay as they were. With the Anthropic secret set, the run reads up to `MAX_DOCS_PER_RUN` pending loan documents before it rescores. FRED needs no key. If the `SEC_USER_AGENT` variable is blank, the workflow uses the contact string already in the file. `ci.yml` runs the tests, including the full database test against a real Postgres, on every push. The same workflow runs `npm run e2e` in `web/`: a Playwright check of the demo desk with the date pinned to 2026-11-12. That check reads Today, three park pages, and an unsaved underwriting. It does not sign in and it does not save a case.
 
-The manual sources (Fannie, Freddie, and Pima recorder exports) only change monthly: download them on the first of the month and run the `ingest` commands, then `mhdebt build` and `mhdebt model`. SBA, rates, a capped Maricopa distress pull, and 100 FEMA flood lookups are in the nightly run.
+The manual sources (Fannie, Freddie, and Pima recorder exports) only change monthly: download them on the first of the month and run the `ingest` commands, then `mhdebt build` and `mhdebt model`. SBA, rates, a capped Maricopa distress pull, the Maricopa loan-activity sweep, older CMBS 10-D statements, park loan headlines, the monthly assessor files, and 100 FEMA flood lookups are in the nightly run.
 
 Distress is `mhdebt ingest distress`. Flood is `mhdebt ingest flood`. Drinking-water systems are `mhdebt ingest water`. A notice is attached to a park only when a single entity owner of one park is on the document. A water system is attached only when one park name is clearly the best match.
 

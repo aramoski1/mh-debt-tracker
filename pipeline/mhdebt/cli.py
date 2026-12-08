@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import typer
@@ -63,6 +63,13 @@ def ingest_parcels(county: str = typer.Option(..., help="maricopa | pima")):
 def ingest_cmbs(states: str = typer.Option(None)):
     with db.connect() as conn:
         _out(jobs.ingest_cmbs(conn, PoliteClient(), _states(states)))
+
+
+@ingest.command("cmbs-10d")
+def ingest_cmbs_10d(states: str = typer.Option(None), annex_limit: int = typer.Option(5, help="Prospectus lookups")):
+    """Park loans from 10-D trustee statements of CMBS deals with no ABS-EE tape (issued before 2017)."""
+    with db.connect() as conn:
+        _out(jobs.ingest_cmbs_10d(conn, PoliteClient(), _states(states), annex_limit=annex_limit))
 
 
 @ingest.command("agency")
@@ -175,6 +182,28 @@ def ingest_distress(days: int = 14, limit: int = 80):
         _out(jobs.ingest_distress_prepared(conn, docs))
 
 
+@ingest.command("loan-activity")
+def ingest_loan_activity(days: int = typer.Option(None, help="Days back to search (default MARICOPA_SWEEP_DAYS)"),
+                         limit: int = typer.Option(None, help="Max documents to open (default MARICOPA_SWEEP_LIMIT)")):
+    """Maricopa deeds of trust, releases, assignments and modifications that name a park owner.
+
+    Run once with a long window (for example --days 365 --limit 20000) to backfill refinances."""
+    docs = jobs.prepare_loan_activity(PoliteClient(), days, limit)
+    with db.connect() as conn:
+        _out(jobs.ingest_loan_activity_prepared(conn, docs))
+
+
+@ingest.command("assessor-files")
+def ingest_assessor_files(sales: Path = typer.Option(None, help="Sales affidavit ZIP or CSV already on disk"),
+                          mobile_home: Path = typer.Option(None, help="Mobile home ZIP or CSV already on disk")):
+    """Maricopa Assessor sales affidavits and mobile home roll. Downloads both when no file is given."""
+    files = {k: v for k, v in {"sales": sales, "mobile_home": mobile_home}.items() if v}
+    if not files:
+        files = jobs.prepare_assessor_files(PoliteClient())
+    with db.connect() as conn:
+        _out(jobs.ingest_assessor_files(conn, files))
+
+
 @ingest.command("flood")
 def ingest_flood(limit: int = 100):
     """FEMA flood zone for parks that do not have one yet."""
@@ -217,6 +246,19 @@ def run(skip_extract: bool = False):
         logging.exception("distress download failed: %s", exc)
         distress = []
     try:
+        loan_activity = jobs.prepare_loan_activity(client) if "AZ" in states else []
+    except Exception as exc:  # noqa: BLE001
+        logging.exception("loan activity download failed: %s", exc)
+        loan_activity = []
+    assessor_files: dict = {}
+    try:
+        if "AZ" in states:
+            with db.connect() as conn:
+                due = jobs.assessor_files_due(conn)
+            assessor_files = jobs.prepare_assessor_files(client) if due else {}
+    except Exception as exc:  # noqa: BLE001
+        logging.exception("assessor file download failed: %s", exc)
+    try:
         water = jobs.prepare_water(client, "AZ") if "AZ" in states else []
     except Exception as exc:  # noqa: BLE001
         logging.exception("water download failed: %s", exc)
@@ -246,11 +288,14 @@ def run(skip_extract: bool = False):
                      lambda: jobs.ingest_parcels(conn, client, "maricopa") if "AZ" in states else {},
                      lambda: jobs.ingest_parcels(conn, client, "pima") if "AZ" in states else {},
                      lambda: jobs.ingest_cmbs(conn, client, states),
+                     lambda: jobs.ingest_cmbs_10d(conn, client, states),
                      lambda: jobs.ingest_sba_prepared(conn, sba_rows),
                      lambda: jobs.ingest_recorder_maricopa(conn, client) if "AZ" in states else {},
                      lambda: jobs.store_rate_prints(conn, prints) if prints else {},
                      lambda: jobs.measure_spreads(conn) if prints else {},
                      lambda: jobs.ingest_distress_prepared(conn, distress) if distress else {},
+                     lambda: jobs.ingest_loan_activity_prepared(conn, loan_activity) if loan_activity else {},
+                     lambda: jobs.ingest_assessor_files(conn, assessor_files) if assessor_files else {},
                      lambda: jobs.ingest_water_prepared(conn, water, "AZ") if water else {},
                      lambda: jobs.ingest_hud_prepared(conn, hud_rows) if hud_rows else {},
                      lambda: jobs.ingest_offerings_prepared(conn, offerings) if offerings else {},
@@ -415,6 +460,68 @@ def probe_distress(code: str = "NS"):
 
     rows = maricopa.Recorder(PoliteClient()).search_by_code(code, date(2026, 10, 1), date(2026, 10, 15), page_size=2)
     typer.echo(f"{len(rows)} rows. First: {rows[0] if rows else None}")
+
+
+@probe.command("ten-d")
+def probe_ten_d(limit: int = 5, all_states: bool = typer.Option(True, help="Print park loans in every state")):
+    """Read the latest 10-D statements of older CMBS deals and print the park loans each one yields."""
+    from .sources import edgar_10d
+
+    c = PoliteClient()
+    filings = edgar_10d.legacy_10d_filings(c)
+    typer.echo(f"{len(filings)} CMBS trusts file a 10-D and no ABS-EE")
+    for f in filings[:limit]:
+        url = edgar_10d.find_statement_url(c, f)
+        typer.echo(f"\n{f.company} ({f.cik}) {f.filed}: {url}")
+        if not url:
+            continue
+        body = c.get(url).content
+        for section, cols, rows in edgar_10d.read_tables(body):
+            typer.echo(f"  table {section}: {len(rows)} rows, columns {sorted(cols)}")
+        for ln in edgar_10d.parse_statement(body, f.cik, f.company, None if all_states else settings.target_states):
+            typer.echo(f"  PARK {ln.key} {ln.type_code} {ln.city}, {ln.state} matures {ln.maturity} "
+                       f"balance {ln.balance} status {ln.payment_status} {ln.comment or ''}")
+
+
+@probe.command("assessor-files")
+def probe_assessor_files():
+    """Find the Maricopa Assessor download links, fetch them, and print each file's columns and first row."""
+    import csv
+
+    from .sources import maricopa_files
+
+    files = jobs.prepare_assessor_files(PoliteClient())
+    typer.echo(f"links found: {sorted(files)}")
+    for kind, path in files.items():
+        for member in maricopa_files.zip_members(path):
+            typer.echo(f"\n{kind}: {member.name} ({member.stat().st_size:,} bytes)")
+            with member.open(encoding="utf-8-sig", errors="replace") as fh:
+                reader = csv.reader(fh)
+                typer.echo(f"  columns: {next(reader, [])}")
+                typer.echo(f"  first row: {next(reader, [])}")
+
+
+@probe.command("recorder-codes")
+def probe_recorder_codes(codes: str = typer.Option(",".join(jobs.LOAN_ACTIVITY_CODES)), days: int = 2):
+    """For each Maricopa search code, how many rows come back and which descriptions they carry.
+
+    A code is useful only if its descriptions normalize to a loan type. Put the good ones in MARICOPA_LOAN_CODES."""
+    from collections import Counter
+
+    from .sources import maricopa
+
+    rec = maricopa.Recorder(PoliteClient())
+    end = date.today()
+    for code in [c.strip().upper() for c in codes.split(",") if c.strip()]:
+        try:
+            rows = rec.search_by_code(code, end - timedelta(days=days), end)
+        except Exception as exc:  # noqa: BLE001
+            typer.echo(f"{code}: failed ({exc})")
+            continue
+        kinds = Counter((r["doc_type_raw"], r["doc_type"]) for r in rows)
+        typer.echo(f"{code}: {len(rows)} rows")
+        for (raw, t), n in kinds.most_common(6):
+            typer.echo(f"    {n:>5}  {raw!r} -> {t}")
 
 
 @ingest.command("hud")

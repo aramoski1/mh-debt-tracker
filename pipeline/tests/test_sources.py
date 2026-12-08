@@ -161,3 +161,18 @@ def test_docai_extraction_requires_evidence():
     assert docai.quoted_field(good.payload, "maturity_date") is True
     assert docai.quoted_field(good.payload, "note_date") is False
     assert docai.quoted_field(good.payload, "lender_name") is False
+
+
+def test_trade_feed_keeps_only_park_items():
+    from mhdebt.sources import news
+
+    xml = b"""<rss><channel>
+      <item><title>Healthy malls stalked by CMBS defaults</title><link>https://co.example/a</link>
+            <pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate></item>
+      <item><title>$55M mobile home park loan sent to special servicing</title><link>https://co.example/b</link>
+            <pubDate>Mon, 07 Dec 2026 11:00:00 GMT</pubDate></item>
+      <item><title>Lender takes back RV resort</title><link>https://co.example/c</link></item>
+    </channel></rss>"""
+    rows = news.parse_rss(xml, source="trade_press", park_only=True)
+    assert [r["url"] for r in rows] == ["https://co.example/b", "https://co.example/c"]
+    assert rows[0]["source"] == "trade_press" and rows[0]["filed_on"] == "2026-12-07"
