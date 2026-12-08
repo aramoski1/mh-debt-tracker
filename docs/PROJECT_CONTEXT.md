@@ -125,7 +125,7 @@ Paste this at the start of a new chat. It covers the client, the product, the co
 | `/alerts` | Maturity windows, distress, score jumps. |
 | `/onboarding` | Mark managed parks and set the buy box. Import matches existing park names. It does not create parks. |
 | `/how-it-works` | What the desk can and cannot show. |
-| `/admin`, `/admin/audit`, `/admin/issues`, `/freshness` | Admin, the park audit, failed source runs, and the source freshness log. |
+| `/admin`, `/admin/audit`, `/admin/issues` | Admin, the park audit, and failed source runs. There is no source freshness log. |
 | `/styleguide` | Internal component demo page. Available while `next dev` is running. |
 | `/login` | **Sign in** is the work email and password. An existing account does not send an email. **Create account** saves a password, and if the email already has an account it signs in with that password instead of sending mail. **Set a password** emails a link only when the password was forgotten. `/login/password` is where that link sets it. |
 

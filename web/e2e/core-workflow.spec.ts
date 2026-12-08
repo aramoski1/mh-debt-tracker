@@ -346,3 +346,54 @@ test("this week is not a call-target page", async ({ page }) => {
   await expect(page.getByText("This week", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Calls worth making", exact: true })).toBeVisible();
 });
+
+test("freshness is not a source log", async ({ page }) => {
+  await page.goto("/admin");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: "Data issues", exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Park audit", exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Rate desk", exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Buy box", exact: true })).toBeVisible();
+  await expect(main.getByText("Users", { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Data sources", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Last run, status, and the error or row counts from that run.")).toHaveCount(0);
+  await expect(page.getByText("Sources, the buy box")).toHaveCount(0);
+  await expect(page.getByText("at least 8 loans.")).toBeVisible();
+
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link", { name: "Admin", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Rate desk", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Today", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Prospects", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Signals", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Help", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Data sources", exact: true })).toHaveCount(0);
+  await expect(nav.locator('a[href="/freshness"]')).toHaveCount(0);
+
+  await page.getByRole("button", { name: /Search parks, or jump to a page/ }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const jump = palette.getByLabel("Search or jump");
+  await jump.fill("sources");
+  await expect(palette.locator('a[href="/freshness"]')).toHaveCount(0);
+  await expect(palette.getByRole("link", { name: "Data sources", exact: true })).toHaveCount(0);
+  await jump.fill("freshness");
+  await expect(palette.locator('a[href="/freshness"]')).toHaveCount(0);
+  await expect(palette.getByRole("link", { name: "Data sources", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.goto("/admin/issues");
+  await expect(page.getByRole("heading", { name: "Data issues", exact: true })).toBeVisible();
+  await expect(page.getByText("A failed source run is written here in plain language.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Source freshness", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("link", { name: "Park audit", exact: true })).toHaveAttribute("href", "/admin/audit");
+
+  const missing = await page.goto("/freshness");
+  expect(missing?.status()).toBe(404);
+  await expect(page.getByText("FRESHNESS")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "When each source last ran", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Source" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Status" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Started" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Result" })).toHaveCount(0);
+  await expect(page.getByText("No runs recorded.")).toHaveCount(0);
+});
