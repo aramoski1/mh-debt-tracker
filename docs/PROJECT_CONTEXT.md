@@ -111,8 +111,8 @@ Paste this at the start of a new chat. It covers the client, the product, the co
 
 | Route | What it does |
 | --- | --- |
-| `/` | **Prospects.** Four counts, a "calls worth making" list with a one-sentence call line (`lib/brief.ts`), a virtualized table with filters, and a map. Keyboard navigation with j/k. |
-| `/desk` | **Today.** Ranked work for the morning: distress, upcoming maturities, follow-ups, and buy-box fits. Blocks can be hidden or reordered. |
+| `/` | **Prospects.** Four counts, a "calls worth making" list with a one-sentence call line (`lib/brief.ts`), a virtualized table with filters, and a map. The sentence search sits directly above the filter bar. Keyboard navigation with j/k. |
+| `/desk` | **Today.** A box at the top answers questions about the book and how the desk works, using the loaded rows and the page guides. Below it, ranked work for the morning: distress, upcoming maturities, follow-ups, and buy-box fits. Those blocks can be hidden or reordered. |
 | `/follow-ups` | Follow-ups due. There is no weekly call-target page. |
 | `/parks/[id]` | **Park page.** Score and why, fit, cadence, maturity (Next maturity only while the month is still ahead; a passed date is labeled Passed; no loan says No loan found), loan history, documents, buyer email drafts (they open the user's mail client and do not send), the operating figures form, the underwriting desk, a watch flag, and print. |
 | `/pipeline` | Saved deals only. A park with no stage stays off the board, and the park page says "Not in the pipeline." Stages, once saved: Target, Contacted, In conversation, Underwriting, LOI, Due diligence, Closed, Dead. Plus the buy-box form. |
@@ -129,7 +129,7 @@ Paste this at the start of a new chat. It covers the client, the product, the co
 | `/styleguide` | Internal component demo page. Available while `next dev` is running. |
 | `/login` | **Sign in** is the work email and password. An existing account does not send an email. **Create account** saves a password, and if the email already has an account it signs in with that password instead of sending mail. **Set a password** emails a link only when the password was forgotten. `/login/password` is where that link sets it. |
 
-- **Shell:** a left nav, Ask, a help button, and a ⌘K command palette that turns a sentence into prospect filters.
+- **Shell:** a left nav, Ask (the same sentence search as Prospects), a help button, and a ⌘K command palette that turns a sentence into prospect filters. The platform copilot is the box at the top of Today.
 - **API routes:** alerts, buy-box, deals, notes, operating, portfolio, underwriting, copilot, calendar, rents, fields, documents, contacts, watches, settings, views, issues.
 
 ## 5. Honest weaknesses (from `docs/AUDIT.md`)

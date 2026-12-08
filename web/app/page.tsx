@@ -67,7 +67,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         <Metric label="Balance in view" value={money(debt)} />
         <Metric label="Date from a document" value={documented.toLocaleString()} detail={foreclosure ? `${foreclosure} foreclosure notices` : undefined} />
       </MetricStrip>
-      <AskDesk />
       <FollowUps rows={due.slice(0, 12)} today={today} />
       <div id="calls" className="relative z-10 scroll-mt-20">
         <CallList rows={rows} />
@@ -83,6 +82,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         ))}
       </nav>
       <SavedViews current={sp} />
+      <AskDesk />
       <Filters current={sp} />
       {error && <p className="rounded-sm border border-line bg-negative-soft p-3 text-accent">{error.message}</p>}
       <Prospects rows={rows} />

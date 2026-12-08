@@ -91,7 +91,7 @@ export function parseAsk(raw: string): AskParse {
       href: "/desk",
       understood: ["How the desk works"],
       ignored,
-      reply: "Today is the morning list. Prospects is the book: type a sentence in Ask, or use the filters and Save view. Ctrl+K jumps to a page or a parsed search. Columns, density, and the theme are remembered in this browser. A park page has the call line, the email draft, the stage, and notes.",
+      reply: "The box at the top of Today answers questions about the book and how the desk works. On Prospects, the sentence above the filters narrows the list, and Save view keeps that filter. Ctrl+K jumps to a page or a parsed search. Columns, density, and the theme are remembered in this browser. A park page has the call line, the email draft, the stage, and notes.",
     };
   }
 

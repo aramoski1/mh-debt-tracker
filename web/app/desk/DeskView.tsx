@@ -45,6 +45,7 @@ export function DeskView({
 
   return (
     <div className="space-y-4">
+      <AskDesk mode="copilot" />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs text-muted">Today</p>
@@ -85,7 +86,6 @@ export function DeskView({
         </MetricStrip>
         </div>
       )}
-      {show("ask") && <div style={place("ask")}><AskDesk /></div>}
       {show("followups") && (
         <section className="rounded-md border border-line bg-panel" style={place("followups")}>
           <h2 className="border-b border-line px-4 py-2 text-sm font-medium">Follow-ups due</h2>

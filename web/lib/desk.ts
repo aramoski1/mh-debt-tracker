@@ -3,7 +3,6 @@
 export const DESK_MODULES = [
   ["today", "Do these today"],
   ["kpis", "Counts"],
-  ["ask", "Ask"],
   ["followups", "Follow-ups"],
   ["calls", "Calls worth making"],
   ["unworked", "Never called"],
